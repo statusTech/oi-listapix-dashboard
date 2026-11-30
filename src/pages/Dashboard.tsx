@@ -99,7 +99,6 @@ export function Dashboard() {
   };
 
   function requestExclude(clientId: string) {
-    // Original (sem filtro de evento): o resumo desconta os totais cheios do cliente.
     const client = data?.clients.find((c) => c.clientId === clientId);
     if (!client) return;
     setExcludeTarget(client);
@@ -116,21 +115,7 @@ export function Dashboard() {
         name: excluded.name,
       });
       setExcludeOpen(false);
-      setData((prev) => {
-        if (!prev) return prev;
-        const clients = prev.clients.filter((c) => c.clientId !== excluded.clientId);
-        return {
-          ...prev,
-          clients,
-          summary: {
-            totalClientesAtivos: prev.summary.totalClientesAtivos - 1,
-            totalSplitados: prev.summary.totalSplitados - (excluded.split ? 1 : 0),
-            totalNaoSplitados: prev.summary.totalNaoSplitados - (excluded.split ? 0 : 1),
-            totalVendidoGeral: prev.summary.totalVendidoGeral - excluded.totalVendido,
-            totalTaxasGeral: prev.summary.totalTaxasGeral - excluded.totalTaxas,
-          },
-        };
-      });
+      setData((prev) => prev && { ...prev, clients: prev.clients.filter((c) => c.clientId !== excluded.clientId) });
       toast({
         variant: "success",
         title: "Cliente excluído",
@@ -144,9 +129,18 @@ export function Dashboard() {
   }
 
   const today = brtTodayKey();
-  const summary = data?.summary;
   const firstLoad = loading && !data;
   const clients = data ? filterClients(data.clients, filters, today) : [];
+
+  const clientsAnySplit = data ? filterClients(data.clients, { ...filters, split: "all" }, today) : [];
+
+  const kpis = data && {
+    totalVendido: clients.reduce((acc, client) => acc + client.totalVendido, 0),
+    totalTaxas: clients.reduce((acc, client) => acc + client.totalTaxas, 0),
+    clientes: clients.length,
+    splitados: clientsAnySplit.filter((client) => client.split).length,
+    naoSplitados: clientsAnySplit.filter((client) => !client.split).length,
+  };
   // Excluir o último cliente de uma página não pode deixar a tabela numa página vazia.
   const lastPage = Math.max(0, Math.ceil(clients.length / pagination.pageSize) - 1);
   const currentPagination = { ...pagination, pageIndex: Math.min(pagination.pageIndex, lastPage) };
@@ -204,22 +198,22 @@ export function Dashboard() {
           label="Total vendido"
           variant="primary"
           icon={<CircleDollarSign />}
-          value={kpiValue(summary?.totalVendidoGeral, formatCurrency)}
+          value={kpiValue(kpis?.totalVendido, formatCurrency)}
           loading={firstLoad}
           className="col-span-2 lg:col-span-1"
         />
         <KpiCard
           label="Total de taxas"
           icon={<Percent />}
-          value={kpiValue(summary?.totalTaxasGeral, formatCurrency)}
+          value={kpiValue(kpis?.totalTaxas, formatCurrency)}
           loading={firstLoad}
           className="col-span-2 sm:col-span-1"
         />
         <KpiCard
-          label="Clientes ativos"
+          label="Clientes"
           icon={<Users />}
           iconColor="#22C55E"
-          value={kpiValue(summary?.totalClientesAtivos, formatCount)}
+          value={kpiValue(kpis?.clientes, formatCount)}
           loading={firstLoad}
           className="col-span-2 sm:col-span-1"
         />
@@ -227,7 +221,7 @@ export function Dashboard() {
           label="Splitados"
           icon={<Split />}
           iconColor="#9B59B6"
-          value={kpiValue(summary?.totalSplitados, formatCount)}
+          value={kpiValue(kpis?.splitados, formatCount)}
           loading={firstLoad}
           ariaLabel="Splitados: filtrar a listagem"
           {...splitKpi("split")}
@@ -236,7 +230,7 @@ export function Dashboard() {
           label="Não splitados"
           icon={<Unplug />}
           iconColor="#747474"
-          value={kpiValue(summary?.totalNaoSplitados, formatCount)}
+          value={kpiValue(kpis?.naoSplitados, formatCount)}
           loading={firstLoad}
           ariaLabel="Não splitados: filtrar a listagem"
           {...splitKpi("notSplit")}
